@@ -2,7 +2,7 @@
 
 Utilitar în consolă pentru extragerea linkurilor PDF din cataloage HTML și descărcarea lor cu Playwright/Chromium sau prin HTTP direct. Configurațiile publice ale site-urilor sunt în `sites/`.
 
-**Versiunea actuală a fost testată pe Debian/WSL, cu Python 3.13. Testarea pe Windows nativ este încă în așteptare.** Comenzile PowerShell de mai jos sunt instrucțiuni de instalare, nu o confirmare a funcționării pe Windows nativ.
+**Versiunea actuală a fost testată pe Debian/WSL cu Python 3.13 și pe Windows nativ 64-bit cu Python 3.14.2.** Probele Windows au fost executate prin `powershell.exe`, pornit din WSL, cu un interpretor care a confirmat `sys.platform == "win32"`.
 
 Toate căile din exemple sunt generice. Rulează comenzile din folderul proiectului și adaptează căile pentru propria bibliotecă. Folosește Python 3.10 sau mai nou.
 
@@ -31,18 +31,23 @@ Folosește și `TMPDIR=/tmp` la pornirea comenzii pentru temporarele interne ale
 
 Fișierele temporare de descărcare pot sta și pe Linux; copierea PDF-ului în destinație funcționează între volume.
 
-## Instalare pe Windows nativ — în așteptarea testării
+## Instalare pe Windows nativ — PowerShell
 
-Instalează Python 3.10+ cu launcherul `py`, apoi deschide PowerShell în folderul proiectului:
+Instalează Python 3.10+ și verifică disponibilitatea comenzii `python` în PowerShell. Deschide PowerShell în folderul proiectului și rulează:
 
 ```powershell
-py -3 -m venv .venv
+python -c "import sys; print(sys.platform); print(sys.executable); assert sys.platform == 'win32'"
+python -m venv .venv
+.\.venv\Scripts\python.exe -c "import sys; print(sys.executable); assert sys.platform == 'win32'"
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe culegpdf.py --help
 ```
 
 Nu este necesară activarea mediului virtual, deci nici schimbarea politicii PowerShell pentru scripturi. În exemplele următoare, pe Windows înlocuiește `python` cu `.\.venv\Scripts\python.exe` și căile `/mnt/d/CulegPDF/…` cu `D:\CulegPDF\…`. `TMPDIR=/tmp` și `--profile-dir /tmp` sunt specifice exemplelor Debian/WSL și se omit pe Windows nativ.
+
+În proba Windows verificată, `py` nu era disponibil, dar `python` pornea Python de Windows. Dacă ai instalat doar launcherul `py`, poți folosi `py -3` în loc de `python` pentru verificarea inițială și crearea mediului. După creare, folosește explicit `.\.venv\Scripts\python.exe` pentru instalări, teste și descărcări.
 
 ## Teste și ajutor
 
@@ -71,7 +76,7 @@ TMPDIR=/tmp python culegpdf.py download \
   --dry-run
 ```
 
-Exemplu PowerShell, încă netestat pe Windows nativ:
+Exemplu PowerShell pentru Windows nativ:
 
 ```powershell
 .\.venv\Scripts\python.exe culegpdf.py download --list "D:\CulegPDF\linkuri.txt" --dest "D:\CulegPDF\carti_pdf" --temp-dir "D:\CulegPDF\temporar" --remaining "D:\CulegPDF\linkuri_ramase.txt" --dry-run
@@ -166,7 +171,7 @@ Apoi a fost descărcat prin browser un singur PDF public, într-o destinație de
 
 A doua rulare, cu aceeași listă și destinație și cu `--dry-run`, a raportat **1 existent, 0 rămase**. SHA256, dimensiunile și timpii de modificare ai fișierelor probei au rămas neschimbați.
 
-Această probă confirmă separarea profilului Linux de descărcările temporare și PDF-ul final de pe discul Windows. Nu confirmă funcționarea pe Windows nativ; testarea versiunii actuale în acel mediu este încă în așteptare.
+Această probă confirmă separarea profilului Linux de descărcările temporare și PDF-ul final de pe discul Windows. Proba distinctă pe Windows nativ este descrisă mai jos.
 
 Pentru o verificare similară, folosește o listă locală cu un singur link și un folder gol, separat de bibliotecă:
 
@@ -190,6 +195,89 @@ probe_pdf="$probe_folder/pdf/Hieroteos Vlachos - O noapte in pustie, la Sfantul 
 pdfinfo "$probe_pdf"
 pdftoppm -f 1 -l 1 -singlefile -r 96 -png "$probe_pdf" "$probe_folder/prima-pagina"
 pdftoppm -f 91 -l 91 -singlefile -r 96 -png "$probe_pdf" "$probe_folder/ultima-pagina"
+```
+
+## Verificarea practică pe Windows nativ
+
+La 1 decembrie 2026 a fost testat commitul `ee67489` într-o clonă Windows separată, folosind **Windows PowerShell 5.1**, **Python 3.14.2 AMD64**, **Playwright 1.56.0** și **Chromium 141.0.7390.37**. Instalarea, testele, transferul și redarea au fost executate prin PowerShell, cu Python de Windows; nu s-a folosit Python Linux pentru aceste probe.
+
+Rezultatele observate:
+
+- Python inițial și cel din `.venv\Scripts\python.exe` au confirmat platforma `win32`.
+- Cerințele și Chromium s-au instalat, iar **15/15 teste locale au trecut**.
+- Un singur URL cu `/p0rfl69mf/` a fost selectat din lista locală. Într-un folder nou și gol de pe D:, browserul a descărcat PDF-ul de **445.585 octeți și 91 de pagini**, cu cod de ieșire `0`.
+- **PyMuPDF 2.2**, instalat numai pentru verificare în mediul virtual Windows, a deschis PDF-ul și a redat paginile **1 și 91** la **96 DPI**. Cele două imagini de **794 × 1123 pixeli** au fost inspectate vizual. Nu au fost verificate toate paginile.
+- SHA256 al PDF-ului este `4ab2b17c740ed991abb20f57e7cb562e8256752152c1e70490ab2830e20c65cd`, identic cu fișierul descărcat în proba WSL.
+- A doua rulare cu `--dry-run` a raportat **1 existent, 0 rămase**, cu cod `0`. SHA256, dimensiunile și timpii de modificare ai fișierelor probei au rămas neschimbați. Lista originală a rămas neschimbată, lista rămasă era goală, iar descărcările temporare au fost curățate.
+
+Comenzile PowerShell de mai jos folosesc aceiași parametri verificați, cu căi generice. Pregătește lista locală înainte de rulare. Se creează o destinație nouă, separată de bibliotecă:
+
+```powershell
+$sourceList = 'D:\CulegPDF\linkuri.txt'
+$selectedLinks = @(Get-Content -LiteralPath $sourceList -Encoding UTF8 | Where-Object { $_ -match '/p0rfl69mf/' })
+if ($selectedLinks.Count -ne 1) { throw 'Lista trebuie sa contina exact un URL cu /p0rfl69mf/.' }
+$probeRoot = Join-Path 'D:\CulegPDF-probe-windows' ('p0rfl69mf-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
+New-Item -ItemType Directory -Path $probeRoot | Out-Null
+$destination = Join-Path $probeRoot 'pdf'
+New-Item -ItemType Directory -Path $destination | Out-Null
+if (@(Get-ChildItem -LiteralPath $destination -Force).Count -ne 0) { throw 'Destinatia nu este goala.' }
+$inputList = Join-Path $probeRoot 'linkuri_proba.txt'
+$selectedLinks[0].Trim() | Set-Content -LiteralPath $inputList -Encoding UTF8
+$downloadArguments = @(
+  'download',
+  '--list', $inputList,
+  '--dest', $destination,
+  '--temp-dir', (Join-Path $probeRoot 'temporar'),
+  '--profile-dir', (Join-Path $env:TEMP 'CulegPDF-profiles'),
+  '--remaining', (Join-Path $probeRoot 'linkuri_ramase.txt'),
+  '--transport', 'browser', '--limit', '1', '--delay', '0', '--timeout', '120'
+)
+& .\.venv\Scripts\python.exe culegpdf.py @downloadArguments
+if ($LASTEXITCODE -ne 0) { throw 'Descarcarea a esuat.' }
+```
+
+Profilul folosește directorul temporar Windows (`$env:TEMP`), iar descărcările temporare și PDF-ul final sunt pe D:. Pentru verificarea redării, instalează rendererul opțional; nu este o cerință a aplicației:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: PyMuPDF==2.2
+if ($LASTEXITCODE -ne 0) { throw 'Instalarea rendererului a esuat.' }
+$env:CULEGPDF_PROBE_ROOT = $probeRoot
+@'
+import hashlib
+import os
+from pathlib import Path
+import sys
+import pymupdf
+
+assert sys.platform == 'win32'
+root = Path(os.environ['CULEGPDF_PROBE_ROOT'])
+files = list((root / 'pdf').glob('*.pdf'))
+assert len(files) == 1, files
+pdf = files[0]
+before = hashlib.sha256(pdf.read_bytes()).hexdigest()
+with pymupdf.open(pdf) as document:
+    print('Pagini:', len(document))
+    for number, name in [(0, 'prima-pagina.png'), (len(document) - 1, 'ultima-pagina.png')]:
+        document.load_page(number).get_pixmap(dpi=96).save(str(root / name))
+assert hashlib.sha256(pdf.read_bytes()).hexdigest() == before
+print('SHA256:', before)
+'@ | .\.venv\Scripts\python.exe -
+if ($LASTEXITCODE -ne 0) { throw 'Redarea paginilor a esuat.' }
+```
+
+Inspectează `prima-pagina.png` și `ultima-pagina.png` din `$probeRoot`. Apoi repetă verificarea pe exact aceeași destinație:
+
+```powershell
+& .\.venv\Scripts\python.exe culegpdf.py @downloadArguments --dry-run
+if ($LASTEXITCODE -ne 0) { throw 'Simularea a esuat.' }
+```
+
+Rezultatul observat în proba Windows a fost:
+
+```text
+EXISTĂ: Hieroteos Vlachos - O noapte in pustie, la Sfantul Munte Athos.pdf
+1 linkuri: 1 existente, 0 rămase.
+DRY-RUN: fără rețea, browser, redenumiri sau scrieri de fișiere.
 ```
 
 ## Fișiere locale și Git
