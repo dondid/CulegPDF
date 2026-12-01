@@ -1,0 +1,5 @@
+{
+  "catalog": "https://www.resurse-ortodoxe.ro/categoria_carti-ortodoxe/",
+  "pagination": "https://www.resurse-ortodoxe.ro/categoria_carti-ortodoxe/pagina{page}/",
+  "book_pattern": "_text"
+}

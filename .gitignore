@@ -1,0 +1,36 @@
+# Mediu Python și browser local
+.venv/
+.playwright/
+__pycache__/
+*.pyc
+
+# PDF-uri și transferuri locale
+*.[pP][dD][fF]
+*.part
+*.tmp
+carti_pdf/
+temporar/
+profil/
+profiles/
+
+# Liste și rapoarte text locale; cerințele sunt publice
+*.txt
+!requirements.txt
+
+# Jurnale
+*.log
+*.log.*
+*.stdout
+*.stderr
+logs/
+loguri/
+
+# Foldere și artefacte de probă
+proba*/
+probe*/
+culegpdf_proba*/
+culegpdf_browser_*/
+culegpdf-proba*/
+prima-pagina*.png
+ultima-pagina*.png
+verificare.json
