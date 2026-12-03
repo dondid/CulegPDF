@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 python -m playwright install --with-deps chromium
 ```
 
-Ultima comandă descarcă Chromium și instalează bibliotecile de sistem necesare; poate solicita parola pentru `sudo`. Browserul nu este necesar pentru simulare, extragerea HTML sau transportul HTTP direct. Testele locale folosesc browser simulat și nu necesită Chromium instalat.
+Ultima comandă descarcă Chromium și instalează bibliotecile de sistem necesare; poate solicita parola pentru `sudo`. Browserul nu este necesar pentru `download --dry-run`, extragerea HTML sau transportul HTTP direct. Inventarul `scribd-profile` folosește implicit Chromium fără cont. Testele locale folosesc browser simulat și nu necesită Chromium instalat.
 
 În WSL, discul `D:` este accesibil prin `/mnt/d/`. Pune căile între ghilimele, mai ales dacă includ spații.
 
@@ -279,6 +279,93 @@ EXISTĂ: Hieroteos Vlachos - O noapte in pustie, la Sfantul Munte Athos.pdf
 1 linkuri: 1 existente, 0 rămase.
 DRY-RUN: fără rețea, browser, redenumiri sau scrieri de fișiere.
 ```
+
+## Inventarul unei pagini Scribd
+
+`scribd-profile` citește numai lista de încărcări din URL-ul `/user/ID/nume/uploads`, în ordinea paginii. Păstrează titlul, ID-ul și URL-ul documentului; deduplică după ID inclusiv linkurile cu alt subdomeniu sau alt titlu în URL. Implicit citește doar prima pagină fără să deruleze; cu `--all-pages` (numai cu citirea prin browser) derulează lista aceluiași profil până la sfârșitul paginării, fără a vizita recomandări sau alte profiluri. O pagină blocată, o autentificare obligatorie, o listă neidentificată sau aparent goală produc o eroare și cod `1`, fără un inventar fictiv de zero documente.
+
+Instalează cerințele actualizate (`python -m pip install -r requirements.txt`). Verificarea PDF folosește `pypdf`, inclusiv pe Windows. Deschide structura documentului în mod strict și citește paginile și fluxurile lor; nu se limitează la `%PDF-`. PDF-urile criptate, fără pagini ori care nu pot fi citite sunt „de verificat”. Aceasta verifică deschiderea cu un parser, fără a garanta redarea vizuală a fiecărei pagini.
+
+Simulare Debian/WSL:
+
+```bash
+.venv/bin/python culegpdf.py scribd-profile \
+  --url "https://www.scribd.com/user/123456789/Profil-exemplu/uploads" \
+  --dest "/mnt/d/Biblioteca/PDF" \
+  --dry-run
+```
+
+Simulare PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe culegpdf.py scribd-profile `
+  --url "https://www.scribd.com/user/123456789/Profil-exemplu/uploads" `
+  --dest "D:\Biblioteca\PDF" `
+  --dry-run
+```
+
+**Această simulare poate accesa rețeaua pentru pagina profilului.** Citește biblioteca, progresul și rapoartele existente, dar nu creează directoare, nu salvează asocieri sau rapoarte și nu descarcă documente. `download --dry-run` își păstrează comportamentul anterior, fără rețea și fără browser.
+
+Cititorul implicit este Chromium fără cont și fără interfață grafică; necesită browserul instalat prin Playwright. `--session` nu este necesar pentru inventarul public. Implicit, programul așteaptă apariția listei cel mult `--timeout` secunde după încărcarea DOM-ului, fără să apese „Load more” sau să deruleze pagina (cu `--all-pages` derulează lista aceluiași profil până la sfârșitul paginării). Structura recunoscută este `.auto__profiles_view_all`, cu titlul `Uploads by …`, urmat de `.content > .document_grid > ul.document_cells`. Titlurile cărților sunt citite din `.under_title`, fără etichetele cardului și numele uploaderului. Sunt acceptate și linkurile de pe subdomenii Scribd. Pentru HTML static poți alege explicit `--reader http`. Un `Client Challenge` real este raportat distinct și oprește imediat citirea; o listă încă neapărută ori o structură necunoscută produc un mesaj separat după timeout. Selectorii pot necesita actualizare dacă Scribd schimbă pagina.
+
+În `--dest` sunt căutate recursiv fișierele cu extensia `.pdf`, indiferent de majuscule. Potrivirea manuală compară titlul cu numele fără extensie, ignorând majusculele, tratând `_` ca spațiu și comprimând spațiile repetate, păstrând numerele de clasă, volum și ediție. Transformarea se aplică doar la comparație; numele fișierelor pe disc nu se modifică. Numai o potrivire unică în ambele sensuri care se deschide ca PDF este „existent”. Mai multe fișiere cu același nume normalizat, nume doar asemănătoare sau cu litere lipsă, titluri identice între ID-uri diferite, fișiere deteriorate sau o asociere salvată către un fișier absent sunt „de verificat”; terminalul arată candidații și motivul. Documentele fără candidați sunt „lipsește” până la o asociere explicită.
+
+Pentru o carte redenumită adaugă, repetabil:
+
+```bash
+.venv/bin/python culegpdf.py scribd-profile \
+  --url "https://www.scribd.com/user/123456789/Profil-exemplu/uploads" \
+  --dest "/mnt/d/Biblioteca/PDF" \
+  --associate "987654321=/mnt/d/Biblioteca/PDF/subfolder/Numele meu.pdf" \
+  --dry-run
+```
+
+În PowerShell folosește `--associate "987654321=D:\Biblioteca\PDF\Numele meu.pdf"`. Asocierea prevalează față de nume și este verificată la fiecare rulare; nu redenumește și nu modifică PDF-ul. În simulare este doar în memorie. La o rulare reală se salvează în progres; două ID-uri nu sunt acceptate ca existente pe baza aceluiași fișier.
+
+### Descărcarea oficială și reluarea
+
+Descărcarea reală folosește numai controalele oficiale disponibile în sesiunea Scribd a utilizatorului. Furnizează prin `--session` un fișier `storage_state` exportat separat dintr-un context Playwright în care ești deja autentificat (prin `context.storage_state(path=...)`). Programul nu importă automat profilul Chrome/Windows, nu cere parola în terminal și nu salvează modificările sesiunii. Ține exportul în `.local/` sau în afara repository-ului; acesta conține date private de autentificare. În WSL folosește Chromium pentru Linux; căile Windows către biblioteca PDF se traduc în `/mnt/c/…` sau `/mnt/d/…`.
+
+Exemplu pentru primul document lipsă eligibil, numai după review-ul simulării și pregătirea sesiunii:
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="$PWD/.playwright" .venv/bin/python culegpdf.py scribd-profile \
+  --url "https://www.scribd.com/user/123456789/Profil-exemplu/uploads" \
+  --dest "/mnt/d/Biblioteca/PDF" \
+  --session ".local/scribd-session.json" \
+  --limit 1
+```
+
+Variabila `PLAYWRIGHT_BROWSERS_PATH` este necesară doar când browserul este instalat în `.playwright/`. Pentru instalarea implicită, omite variabila.
+
+```powershell
+.\.venv\Scripts\python.exe culegpdf.py scribd-profile `
+  --url "https://www.scribd.com/user/123456789/Profil-exemplu/uploads" `
+  --dest "D:\Biblioteca\PDF" `
+  --session ".local\scribd-session.json" `
+  --limit 1
+```
+
+`--limit` numără transferurile încercate din coada documentelor lipsă; documentele existente sau ambigue nu consumă limita. Documentele sunt procesate unul câte unul, cu `--delay 2` implicit și `--timeout 45` secunde per operație. Lipsa sesiunii, abonamentul necesar, opțiunea indisponibilă, alt format decât PDF și transferurile eșuate sunt raportate. Programul acceptă un transfer PDF direct ori un dialog oficial identificat unic cu opțiune PDF. Nu deduce endpointuri private și nu cumpără un abonament. Dacă interfața oficială nu este recunoscută, refuză transferul și explică motivul. Acest traseu necesită verificare într-o sesiune reală; testele locale folosesc browser simulat.
+
+Fiecare transfer este așteptat până la terminare și verificat ca PDF înainte de salvare. Numele este curățat pentru Windows/Linux și scurtat; la o coliziune se încearcă sufixul `[ID]`. Nici acesta nu este suprascris dacă există. PDF-urile manuale își păstrează numele și conținutul. La lipsă de spațiu sau o limitare explicită detectată, lotul se oprește. O oprire forțată a sistemului poate lăsa temporare `.culegpdf-*` în destinație; verifică-le înainte de reluare.
+
+Progresul JSON se salvează atomic înainte de coadă și după fiecare rezultat, implicit în `.local/scribd/<hash-destinație>.json`. Poți alege alt fișier cu `--state /cale/privată/progres.json`; un progres pentru altă destinație este refuzat. Reluarea verifică din nou existența și deschiderea PDF-urilor asociate; o reușită veche în jurnal nu este suficientă. Pentru reluare rulează aceeași comandă, eventual întâi cu `--dry-run`.
+
+La fiecare rulare reală sunt create/actualizate în `--dest`:
+
+- `linkuri_cu_probleme.txt`: un URL de document pe linie, fără duplicate, pentru deschidere manuală.
+- `raport_probleme.csv`: coloanele UTF-8 `titlu,url,motiv`, cu escapare CSV pentru virgule și ghilimele din titluri.
+
+Rapoartele sunt actualizate după fiecare problemă și după o recuperare verificată, inclusiv la `Ctrl+C`. Problemele nerezolvate se păstrează între rulări, chiar dacă documentul nu mai apare în pagina curentă. CSV-ul existent permite recuperarea problemelor și dacă alegi alt `--state`. Un URL dispare numai după ce documentul curent este găsit/descarcat și deschis ca PDF. Documentele lipsă încă neîncercate rămân în progres și în inventar; lista cu probleme conține ambiguitățile și erorile constatate. Terminalul arată la final numărul de linkuri cu probleme rămase și calea listei. Codul este `0` pentru o coadă rezolvată, `1` pentru probleme/documente rămase sau eroare și `130` la întrerupere. Simularea reușită întoarce `0`, chiar dacă identifică lipsuri sau ambiguități, și afișează problemele numai în terminal.
+
+Actualizarea fiecărui fișier de raport este atomică; cele două rapoarte și progresul nu formează o tranzacție comună. La lipsă de spațiu nu se poate garanta scrierea raportului în destinație, dar se încearcă mai întâi salvarea progresului separat. Nu șterge progresul și CSV-ul înainte de reluare.
+
+### Extensia locală folosită ca referință
+
+Au fost citite manifestul, licența MIT și sursele relevante din Scribd Downloader Premium v2.9.0, fără copierea extensiei în proiect și fără modificarea ei. Manifestul Chrome MV3 solicită, între altele, `tabs`, `scripting`, `downloads`, `storage` și acces la toate URL-urile. Extensia identifică ID-ul din segmentele URL `doc/document/embeds/read/book/audiobook` sau din metadatele `al:ios:url`; titlul provine din pagina documentului și poate fi memorat local.
+
+„External Download” deschide `https://scribd.vdownloaders.com/`, injectează cod care completează formularul cu URL-ul Scribd și urmărește butoane/pagini către `ilide.info`, apoi un link PDF. URL-ul documentului este trimis formularului terț; numele documentului este transmis codului injectat pentru numirea fișierului. Nu este un API documentat în fișierele analizate, ci automatizarea unei interfețe terțe. Nu am activat-o și nu i-am trimis URL-uri sau sesiuni în probe. Licența MIT a extensiei nu documentează drepturile, condițiile sau limitele serviciului terț; din aceste fișiere nu se poate confirma că serviciul acceptă automatizare pentru documentele tale autorizate. Inventarul și coada funcționează independent de el.
 
 ## Fișiere locale și Git
 

@@ -34,3 +34,10 @@ culegpdf-proba*/
 prima-pagina*.png
 ultima-pagina*.png
 verificare.json
+
+# Inventare, progres și sesiuni Scribd private
+.local/
+*storage-state*.json
+*session*.json
+*scribd-state*.json
+raport_probleme.csv

@@ -271,6 +271,8 @@ def parser():
     fetch.add_argument("--headed", action="store_true", help="Deschide fereastra browserului.")
     fetch.add_argument("--timeout", type=positive, default=300)
     fetch.set_defaults(func=download)
+    from scribd_profile import add_parser
+    add_parser(commands, positive)
     for command in (collect, fetch):
         command.add_argument("--delay", type=float, default=2)
     return root
